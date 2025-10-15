@@ -1,0 +1,25 @@
+{
+  "name": "simple-express-js-prjoject",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/naqvi1122/simple-express-js-prjoject.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/naqvi1122/simple-express-js-prjoject/issues"
+  },
+  "homepage": "https://github.com/naqvi1122/simple-express-js-prjoject#readme",
+  "description": "",
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}
