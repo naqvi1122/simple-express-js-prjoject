@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chat Streaming Demo</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu,
+          Cantarell, Noto Sans, Arial, sans-serif;
+        margin: 0;
+        padding: 24px;
+        display: grid;
+        gap: 16px;
+      }
+      .container {
+        max-width: 800px;
+        margin: 0 auto;
+        display: grid;
+        gap: 12px;
+      }
+      .messages {
+        border: 1px solid #6666;
+        border-radius: 10px;
+        padding: 12px;
+        min-height: 220px;
+        white-space: pre-wrap;
+        line-height: 1.5;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+      input,
+      button {
+        font-size: 16px;
+        padding: 10px 12px;
+      }
+      input {
+        flex: 1;
+      }
+      .thinking {
+        opacity: 0.7;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h2>Order Assistant (Streaming)</h2>
+      <div class="messages" id="messages"></div>
+      <form id="form" class="row">
+        <input
+          id="input"
+          type="text"
+          placeholder="Type your message..."
+          required
+        />
+        <button id="send" type="submit">Send</button>
+      </form>
+      <div class="thinking" id="status"></div>
+    </div>
+
+    <script>
+      const form = document.getElementById("form");
+      const input = document.getElementById("input");
+      const messages = document.getElementById("messages");
+      const statusEl = document.getElementById("status");
+
+      function appendUser(text) {
+        const line = document.createElement("div");
+        line.textContent = "You: " + text;
+        messages.appendChild(line);
+      }
+
+      function appendAssistantContainer() {
+        const wrap = document.createElement("div");
+        const strong = document.createElement("strong");
+        strong.textContent = "Assistant: ";
+        const span = document.createElement("span");
+        wrap.appendChild(strong);
+        wrap.appendChild(span);
+        messages.appendChild(wrap);
+        return span; // We'll stream into this span
+      }
+
+      async function streamChat(message) {
+        statusEl.textContent = "Streaming...";
+        const decoder = new TextDecoder();
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+          },
+          body: JSON.stringify({ message }),
+        });
+
+        if (!res.ok || !res.body) {
+          statusEl.textContent = "";
+          const text = await res.text();
+          throw new Error(text || "HTTP " + res.status);
+        }
+
+        const reader = res.body.getReader();
+        const assistantSpan = appendAssistantContainer();
+        let buffer = "";
+        let full = "";
+
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            // Parse SSE lines; each event is separated by a blank line
+            let idx;
+            while ((idx = buffer.indexOf("\n\n")) !== -1) {
+              const rawEvent = buffer.slice(0, idx);
+              buffer = buffer.slice(idx + 2);
+
+              // Handle lines like: "data: ..." or "event: done"
+              if (rawEvent.startsWith("event: ")) {
+                const name = rawEvent.slice(7).trim();
+                if (name === "done") {
+                  statusEl.textContent = "";
+                  return full;
+                }
+                continue;
+              }
+
+              if (rawEvent.startsWith("data: ")) {
+                const text = rawEvent.slice(6);
+                assistantSpan.textContent += text;
+                full += text;
+                messages.scrollTop = messages.scrollHeight;
+              }
+            }
+          }
+        } finally {
+          statusEl.textContent = "";
+        }
+
+        return full;
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+        appendUser(text);
+        input.value = "";
+        input.focus();
+        try {
+          await streamChat(text);
+        } catch (err) {
+          const div = document.createElement("div");
+          div.style.color = "crimson";
+          div.textContent = "Error: " + (err?.message || String(err));
+          messages.appendChild(div);
+        }
+      });
+    </script>
+  </body>
+</html>
